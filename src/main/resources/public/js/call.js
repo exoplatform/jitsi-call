@@ -459,6 +459,7 @@ require([
           }
         }).catch(err => {
           log.error("Failed to check call invitation: " + callId + " (" + inviteId + ")", err);
+          $promise.resolve();
         });
       }
 
