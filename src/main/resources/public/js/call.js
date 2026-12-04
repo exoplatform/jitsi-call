@@ -78,11 +78,15 @@ require([
       });
     };
 
-    // Request internal auth token for guests
-    var getInternalToken = function() {
+    // Request internal auth token for guests: the platform gives it for an
+    // invitation of the call and the guest id the page takes
+    var getInternalToken = function(callId, inviteId, guestId) {
       return $.get({
         type: "GET",
-        url: "/jitsi/portal/rest/jitsi/token",
+        url: "/jitsi/portal/rest/jitsi/token" +
+          "?callId=" + encodeURIComponent(callId) +
+          "&inviteId=" + encodeURIComponent(inviteId) +
+          "&guestId=" + encodeURIComponent(guestId),
         cache: false
       });
     };
@@ -429,11 +433,14 @@ require([
                 lastName +
                 "-" +
                 Date.now();
-              getInternalToken().then(response => {
+              getInternalToken(callId, inviteId, guestInfo.id).then(response => {
                 var token = response.token;
                 $initUser.resolve(guestInfo, token);
               }).catch(err => {
+                // The invitation is refused (403), or the platform failed
                 log.error("Cannot get internal auth token for call: " + callId + " user: " + guestInfo.id, err);
+                hideLoader();
+                alert("Error occurred while initializing the call.");
               });
           });
         } else {
