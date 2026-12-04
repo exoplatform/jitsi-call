@@ -446,7 +446,10 @@ require([
       function inviteInCall(userinfo, $promise) {
         webConferencing.checkInvite(callId, inviteId, userinfo.id).then(result => {
           if (result.allowed) {
-            webConferencing.addGuest(callId, userinfo.id).then(() => {
+            webConferencing.addGuest(callId, userinfo.id, inviteId).then(() => {
+              $promise.resolve();
+            }, err => {
+              log.warn("Cannot add the guest to call: " + callId + ", guest: " + userinfo.id, err);
               $promise.resolve();
             });
           } else {
@@ -456,6 +459,7 @@ require([
           }
         }).catch(err => {
           log.error("Failed to check call invitation: " + callId + " (" + inviteId + ")", err);
+          $promise.resolve();
         });
       }
 
