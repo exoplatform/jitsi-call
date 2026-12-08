@@ -79,7 +79,8 @@ require([
     };
 
     // Request internal auth token for guests: the platform gives it for an
-    // invitation of the call and the guest id the page takes
+    // invitation of the call and a guest id the page asks, and returns with it
+    // the guest id the token was issued for
     var getInternalToken = function(callId, inviteId, guestId) {
       return $.get({
         type: "GET",
@@ -435,6 +436,11 @@ require([
                 Date.now();
               getInternalToken(callId, inviteId, guestInfo.id).then(response => {
                 var token = response.token;
+                // The guest takes the id its token was issued for, which the
+                // platform makes from the one asked and returns with the token
+                if (response.guestId) {
+                  guestInfo.id = response.guestId;
+                }
                 $initUser.resolve(guestInfo, token);
               }).catch(err => {
                 // The invitation is refused (403), or the platform failed
