@@ -35,7 +35,8 @@ public class JitsiApplication {
   }
 
   /**
-   * Token auth filter for /meet/ and /api/ endpoints.
+   * Token auth filter for /api/ endpoints. The call page (/meet/) holds nothing
+   * private and is served to anyone: it gets its token from the platform.
    *
    * @return the filter registration bean
    */
@@ -43,7 +44,6 @@ public class JitsiApplication {
   public FilterRegistrationBean<TokenAuthenticationFilter> tokenAuthFilter() {
     FilterRegistrationBean<TokenAuthenticationFilter> registrationBean = new FilterRegistrationBean<>();
     registrationBean.setFilter(new TokenAuthenticationFilter(secret));
-    registrationBean.addUrlPatterns("/meet/*");
     registrationBean.addUrlPatterns("/api/*");
     return registrationBean;
   }

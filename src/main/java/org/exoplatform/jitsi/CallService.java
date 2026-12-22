@@ -2,6 +2,7 @@ package org.exoplatform.jitsi;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.collections4.map.PassiveExpiringMap;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
@@ -23,6 +25,9 @@ public class CallService {
 
   /** The log. */
   private final static Logger                  log = LoggerFactory.getLogger(CallService.class);
+
+  /** The action of the token that tells who a recording of a call belongs to. */
+  private static final String                  CALL_RECORDING = "call_recording";
 
   /** The recordings url. */
   @Value("${exo.recordings.url}")
@@ -60,6 +65,35 @@ public class CallService {
    */
   public void saveCallInfo(String callId, CallInfo callInfo) {
     calls.put(callId, callInfo);
+  }
+
+  /**
+   * Reads who a recording of a call belongs to from the token the platform
+   * signed for that call.
+   *
+   * @param callId the call id
+   * @param recordingToken the token
+   * @return the call info, or null when the token is not a valid one of this call
+   */
+  public CallInfo readCallInfo(String callId, String recordingToken) {
+    try {
+      Claims claims = Jwts.parser()
+                          .setSigningKey(Keys.hmacShaKeyFor(exoSecret.getBytes()))
+                          .build()
+                          .parseClaimsJws(recordingToken)
+                          .getBody();
+      if (!CALL_RECORDING.equals(claims.get("action")) || !callId.equals(claims.get("callId"))) {
+        return null;
+      }
+      List<String> participants = ((List<?>) claims.get("participants")).stream().map(String::valueOf).toList();
+      return new CallInfo(claims.get("owner", String.class),
+                          claims.get("type", String.class),
+                          claims.get("moderator", String.class),
+                          participants);
+    } catch (Exception e) {
+      log.warn("Cannot read the recording token of call {}: {}", callId, e.getMessage());
+      return null;
+    }
   }
 
   /**

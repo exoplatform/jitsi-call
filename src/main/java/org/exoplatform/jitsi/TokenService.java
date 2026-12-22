@@ -1,6 +1,7 @@
 package org.exoplatform.jitsi;
 
 import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -31,14 +32,19 @@ public class TokenService {
   private String algorithm;
 
   /**
-   * Creates the token that will be used in Jitsi ( pass to IFrame ).
+   * Creates the token that will be used in Jitsi ( pass to IFrame ). It opens
+   * the room of the given call only.
    *
-   * @param username the username
+   * @param username the name shown in the call
+   * @param callId the id of the call, which is the name of its room
    * @return the string
    */
-  public String createJitsiToken(String username) {
+  public String createJitsiToken(String username, String callId) {
     if (username == null || username.isEmpty()) {
       throw new IllegalArgumentException("username is mandatory");
+    }
+    if (callId == null || callId.isBlank() || "*".equals(callId.trim())) {
+      throw new IllegalArgumentException("callId is mandatory");
     }
     if (appId == null || appId.isEmpty()) {
       throw new IllegalArgumentException("appId is mandatory");
@@ -82,7 +88,8 @@ public class TokenService {
                .setAudience(appId)
                .setNotBefore(new Date(System.currentTimeMillis()))
                .claim("context", new Context(new User(username)))
-               .claim("room", "*")
+               // Jitsi lowercases the names of the rooms
+               .claim("room", callId.toLowerCase(Locale.ROOT))
                .signWith(new SecretKeySpec(secret.getBytes(), signatureAlgorithm.getJcaName()), signatureAlgorithm)
                .compact();
   }

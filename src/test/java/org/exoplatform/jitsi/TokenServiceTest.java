@@ -20,9 +20,9 @@ public class TokenServiceTest {
   @Test
   public void testCreateJitsiToken() throws JSONException {
     assertNotNull(tokenService);
-    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken(null));
-    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken(""));
-    String token = tokenService.createJitsiToken("root");
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken(null, "Call-1"));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("", "Call-1"));
+    String token = tokenService.createJitsiToken("root", "Call-1");
     String[] split_string = token.split("\\.");
     String base64EncodedHeader = split_string[0];
 
@@ -50,15 +50,19 @@ public class TokenServiceTest {
     JSONObject user = json.getJSONObject("context").getJSONObject("user");
     String username = user.getString("name");
     assertEquals("root", username);
+    assertEquals("call-1", json.getString("room"));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", null));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", " "));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", "*"));
 
     ReflectionTestUtils.setField(tokenService, "appId", "");
-    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root"));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", "Call-1"));
     ReflectionTestUtils.setField(tokenService, "appId", "exo-jitsi");
     ReflectionTestUtils.setField(tokenService, "secret", "");
-    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root"));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", "Call-1"));
     ReflectionTestUtils.setField(tokenService, "secret", "testWrongLengthToken");
-    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root"));
+    assertThrows(IllegalArgumentException.class, () -> tokenService.createJitsiToken("root", "Call-1"));
     ReflectionTestUtils.setField(tokenService, "algorithm", "PS512");
-    assertThrows(UnsupportedOperationException.class, () -> tokenService.createJitsiToken("root"));
+    assertThrows(UnsupportedOperationException.class, () -> tokenService.createJitsiToken("root", "Call-1"));
   }
 }
