@@ -11,7 +11,7 @@
 <link href="/eXoSkin/skin/css/Core.css" rel="stylesheet">
 <link href="/platform-ui/skin/css/vuetify-all.css" rel="stylesheet">
 <script id="jitsi-api" th:src="${appUrl} + '/external_api.js'"></script>
-<script type="text/javascript" src="../js/common.js"></script>
+<script type="text/javascript" th:src="'../js/common.js?v=' + ${scriptsVersion}"></script>
 <script type="text/javascript" data-main="call" src="../js/require.js"></script>
 <!-- <script src="https://cdn.jsdelivr.net/npm/vuetify@2.x/dist/vuetify.js"></script> -->
 </head>
