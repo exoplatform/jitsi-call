@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.ui.Model;
-import org.springframework.util.DigestUtils;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
@@ -42,10 +43,11 @@ class MeetControllerTest {
   void theCallPageLoadsItsScriptsUnderTheVersionOfTheirContent() throws Exception {
     Model model = new ConcurrentModel();
     assertEquals("call", new MeetController().call(model.addAttribute("appUrl", "https://jitsi.example.org"), "call-1"));
-    Matcher script = Pattern.compile("src=\"\\.\\./js/common\\.js\\?v=([0-9a-f]{32})\"").matcher(render(model.asMap()));
+    Matcher script = Pattern.compile("src=\"\\.\\./js/common\\.js\\?v=([0-9a-f]{64})\"").matcher(render(model.asMap()));
     assertTrue(script.find());
-    String digests = DigestUtils.md5DigestAsHex(script("common.js")) + DigestUtils.md5DigestAsHex(script("call.js"));
-    assertEquals(DigestUtils.md5DigestAsHex(digests.getBytes(StandardCharsets.UTF_8)), script.group(1));
+    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    digest.update(script("common.js"));
+    assertEquals(HexFormat.of().formatHex(digest.digest(script("call.js"))), script.group(1));
     assertTrue(new String(script("common.js"), StandardCharsets.UTF_8).contains("/jitsi/js/call.js?\" + scriptsVersion"));
   }
 
