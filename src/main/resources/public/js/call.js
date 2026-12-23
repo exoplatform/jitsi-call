@@ -59,9 +59,10 @@ require([
       });
     };
 
-    // Save call info via Gateway: the call app reads it from the recording token
+    // Save call info via Gateway: the call app reads it from the recording
+    // token, which the platform gives to the members of the call only
     var saveCallInfo = function() {
-      return getCallTokens().then(tokens => $.post({
+      return getCallTokens().then(tokens => tokens.recordingToken && $.post({
         beforeSend: function(request) {
           request.setRequestHeader("X-Exoplatform-External-Auth", tokens.token);
         },

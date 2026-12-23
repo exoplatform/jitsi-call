@@ -91,7 +91,7 @@ public class CallService {
                           claims.get("moderator", String.class),
                           participants);
     } catch (Exception e) {
-      log.warn("Cannot read the recording token of call {}: {}", callId, e.getMessage());
+      log.debug("Cannot read the recording token of call {}: {}", callId, e.getMessage());
       return null;
     }
   }
