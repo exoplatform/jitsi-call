@@ -42,16 +42,35 @@ require([
       });
     };
 
-    // Save call info via Gateway
-    // TODO: Secure
-    var saveCallInfo = function(callId, callInfo) {
-      return $.post({
-        url: "/jitsi/api/v1/calls/" + callId,
-        data: JSON.stringify(callInfo),
-        dataType: "json",
-        contentType: "application/json; charset=utf-8",
+    // Request the tokens of the call: the platform gives them to a user or a
+    // guest who is on the call, and the call app accepts them for this call only.
+    // The recording token, which guests do not get, tells who a recording of the
+    // call belongs to
+    var getCallTokens = function(guestName) {
+      return $.get({
+        type: "GET",
+        beforeSend: function(request) {
+          request.setRequestHeader("X-Exoplatform-Auth", authToken);
+        },
+        url: "/portal/rest/jitsi/calltoken" +
+          "?callId=" + encodeURIComponent(callId) +
+          (guestName ? "&guestName=" + encodeURIComponent(guestName) : ""),
         cache: false
       });
+    };
+
+    // Save call info via Gateway: the call app reads it from the recording
+    // token, which the platform gives to the members of the call only
+    var saveCallInfo = function() {
+      return getCallTokens().then(tokens => tokens.recordingToken && $.post({
+        beforeSend: function(request) {
+          request.setRequestHeader("X-Exoplatform-External-Auth", tokens.token);
+        },
+        url: "/jitsi/api/v1/calls/" + encodeURIComponent(callId),
+        data: tokens.recordingToken,
+        contentType: "text/plain; charset=utf-8",
+        cache: false
+      }));
     };
 
     // Request contextinfo
@@ -92,13 +111,16 @@ require([
       });
     };
 
-    // Request provider settings
-    var getJitsiToken = function(username) {
-      return $.get({
+    // Request the Jitsi Meet token of the call via Gateway
+    var getJitsiToken = function(guestName) {
+      return getCallTokens(guestName).then(tokens => $.get({
         type: "GET",
-        url: "/jitsi/api/v1/token/" + username,
+        beforeSend: function(request) {
+          request.setRequestHeader("X-Exoplatform-External-Auth", tokens.token);
+        },
+        url: "/jitsi/api/v1/calls/" + encodeURIComponent(callId) + "/token",
         cache: false
-      });
+      }));
     };
 
     var beforeunloadListener = function() {
@@ -288,10 +310,12 @@ require([
       );
       var name = userinfo.firstName + " " + userinfo.lastName;
       const avatarLink = window.location.origin + userinfo.avatarLink + "&size=200x200";
+      // The platform adds the guest mark to the name in the token itself
+      const guestName = isGuest ? name : null;
       if (isGuest) {
         name += " (guest)";
       }
-      getJitsiToken(name).then(token => {        
+      getJitsiToken(guestName).then(token => {
         var roomTitle = getRoomTitle(call);
         var tabTitle = getTabTitle(call, userinfo.id);
         window.document.title = tabTitle;
@@ -369,21 +393,19 @@ require([
             }
           });
           api.executeCommand("displayName", name);
-          // For recording feature
-          if (event.role === "moderator") {
-           isModerator = true;
-           var participantIds = call.participants.map(part => {
-             return part.id;
-           });
-           saveCallInfo(callId, {
-             owner: call.owner.id,
-             type: call.owner.type,
-             //group: call.owner.group, // TODO result of merge?
-             moderator: userinfo.id,
-             participants: participantIds
-           });
+          // For recording feature, which guests do not have
+          if (event.role === "moderator" && !isGuest) {
+            saveCallInfo().catch(err => {
+              log.error("Cannot save the recording owner of call: " + callId + " user: " + userinfo.id, err);
+            });
           }
         });
+      }, err => {
+        // The user or the guest is not on the call (403), or the platform or
+        // the call app failed
+        log.error("Cannot get the token of call: " + callId + " user: " + userinfo.id, err);
+        hideLoader();
+        alert("Error occurred while initializing the call.");
       });
     };
 

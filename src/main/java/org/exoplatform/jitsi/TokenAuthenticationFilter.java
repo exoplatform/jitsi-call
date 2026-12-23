@@ -19,9 +19,18 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 /**
- * The Class TokenAuthenticationFilter used to secure endpoints.
+ * The Class TokenAuthenticationFilter used to secure endpoints. It accepts two
+ * tokens signed with the platform's secret: the one of the Jitsi server, and
+ * the one the platform gives a caller for one call. It tells the endpoints
+ * which one the request holds, and each endpoint accepts its own only.
  */
 public class TokenAuthenticationFilter implements Filter {
+
+  /** The request attribute set to true for a request of the Jitsi server. */
+  public static final String  SERVER_ATTRIBUTE      = "org.exoplatform.jitsi.server";
+
+  /** The request attribute that holds the {@link CallAccess} of a request made for one call. */
+  public static final String  CALL_ACCESS_ATTRIBUTE = "org.exoplatform.jitsi.callAccess";
 
   /** The Constant log. */
   private static final Logger log               = LoggerFactory.getLogger(TokenAuthenticationFilter.class);
@@ -31,6 +40,9 @@ public class TokenAuthenticationFilter implements Filter {
 
   /** The Constant EXTERNAL_AUTH. */
   private static final String EXTERNAL_AUTH     = "external_auth";
+
+  /** The Constant CALL_ACCESS. */
+  private static final String CALL_ACCESS       = "call_access";
 
   /** The secret. */
   private String              secret;
@@ -60,7 +72,7 @@ public class TokenAuthenticationFilter implements Filter {
     HttpServletResponse res = (HttpServletResponse) response;
     String authToken = req.getHeader(AUTH_TOKEN_HEADER);
     if (authToken != null && !authToken.trim().isEmpty()) {
-      if (verifyToken(authToken)) {
+      if (verifyToken(authToken, req)) {
         chain.doFilter(request, response);
       } else {
         res.sendError(HttpStatus.UNAUTHORIZED.value(), "The auth token is not valid");
@@ -71,20 +83,28 @@ public class TokenAuthenticationFilter implements Filter {
   }
 
   /**
-   * Verify token.
+   * Verify token, and set on the request what it opens.
    *
    * @param token the token
+   * @param request the request
    * @return true, if successful
    */
-  private boolean verifyToken(String token) {
+  private boolean verifyToken(String token, HttpServletRequest request) {
     try {
       Jws<Claims> jws = Jwts.parser().setSigningKey(Keys.hmacShaKeyFor(secret.getBytes())).build().parseClaimsJws(token);
       String action = String.valueOf(jws.getBody().get("action"));
       if (EXTERNAL_AUTH.equals(action)) {
+        request.setAttribute(SERVER_ATTRIBUTE, Boolean.TRUE);
+        return true;
+      }
+      if (CALL_ACCESS.equals(action)) {
+        Claims claims = jws.getBody();
+        request.setAttribute(CALL_ACCESS_ATTRIBUTE,
+                             new CallAccess(claims.get("callId", String.class), claims.get("name", String.class)));
         return true;
       }
     } catch (Exception e) {
-      log.warn("Cannot verify token {} : {}", token, e.getMessage());
+      log.warn("Cannot verify token: {}", e.getMessage());
     }
     return false;
   }
