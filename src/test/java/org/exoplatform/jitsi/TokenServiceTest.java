@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Base64;
 
-@SpringBootTest(classes = { TokenService.class })
+@SpringBootTest(classes = { TokenService.class }, properties = "jitsi.jwt.secret=made-up-jitsi-value-for-tests-only")
 public class TokenServiceTest {
 
   @Autowired
