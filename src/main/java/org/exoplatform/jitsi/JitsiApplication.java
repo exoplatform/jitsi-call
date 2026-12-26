@@ -9,7 +9,6 @@ import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilte
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * The Class JitsiApplication.
@@ -18,7 +17,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
                                     UserDetailsServiceAutoConfiguration.class,
                                     SecurityFilterAutoConfiguration.class,
                                     ServletWebSecurityAutoConfiguration.class })
-@EnableScheduling
 public class JitsiApplication {
 
   /** The secret. */

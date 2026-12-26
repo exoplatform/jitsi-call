@@ -45,9 +45,7 @@ require([
     };
 
     // Request the tokens of the call: the platform gives them to a user or a
-    // guest who is on the call, and the call app accepts them for this call only.
-    // The recording token, which guests do not get, tells who a recording of the
-    // call belongs to
+    // guest who is on the call, and the call app accepts them for this call only
     var getCallTokens = function(guestName) {
       return $.get({
         type: "GET",
@@ -61,18 +59,15 @@ require([
       });
     };
 
-    // Save call info via Gateway: the call app reads it from the recording
-    // token, which the platform gives to the members of the call only
-    var saveCallInfo = function() {
-      return getCallTokens().then(tokens => tokens.recordingToken && $.post({
+    // Keep who a recording of the call belongs to in the platform, which reads
+    // it from the call and the signed-in user: the request holds the call id only
+    var saveRecordingOwner = function() {
+      return $.post({
         beforeSend: function(request) {
-          request.setRequestHeader("X-Exoplatform-External-Auth", tokens.token);
+          request.setRequestHeader("X-Exoplatform-Auth", authToken);
         },
-        url: "/jitsi/api/v1/calls/" + encodeURIComponent(callId),
-        data: tokens.recordingToken,
-        contentType: "text/plain; charset=utf-8",
-        cache: false
-      }));
+        url: "/portal/rest/jitsi/recordingowner?callId=" + encodeURIComponent(callId)
+      });
     };
 
     // Request contextinfo
@@ -397,8 +392,14 @@ require([
           api.executeCommand("displayName", name);
           // For recording feature, which guests do not have
           if (event.role === "moderator" && !isGuest) {
-            saveCallInfo().catch(err => {
-              log.error("Cannot save the recording owner of call: " + callId + " user: " + userinfo.id, err);
+            saveRecordingOwner().catch(err => {
+              const message = "Cannot save the recording owner of call: " + callId + " user: " + userinfo.id;
+              // The platform refuses a user the invitation added, who records no call
+              if (err && err.status === 403) {
+                log.debug(message, err);
+              } else {
+                log.error(message, err);
+              }
             });
           }
         });
