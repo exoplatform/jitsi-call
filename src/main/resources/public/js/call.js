@@ -3,6 +3,8 @@ require([
   "SHARED/webConferencing",
   "SHARED/webConferencing_jitsi",
   "app",
+  // Adds transliterate() to the window: the name of a guest is written with it
+  "SHARED/transliteration",
 ], function($, webConferencing, provider, app) {
 
   /** For debug logging. */
