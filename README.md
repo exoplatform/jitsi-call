@@ -27,7 +27,7 @@ Then set the same value on the other side:
 | `JWT_APP_ID` | Application id written in those tokens | `exo-jitsi` | The Jitsi server |
 | `SIGNATURE_ALGORITHM` | Algorithm of those tokens: `HS256`, `HS384` or `HS512` | `HS256` | The Jitsi server |
 | `PUBLIC_URL` | URL of the Jitsi server, used by the call page | Set it: the default is a development server | |
-| `EXO_FILE_UPLOAD_URL` | URL of the platform that receives recordings | Set it: the default is a development server | |
+| `EXO_FILE_UPLOAD_URL` | Full address of the platform's upload service for the recordings, used as it is: `https://<platform>/portal/rest/jitsi/upload` | Set it: the default is a development server | |
 
 ### `finalize.sh` (run by Jibri to upload a recording)
 
