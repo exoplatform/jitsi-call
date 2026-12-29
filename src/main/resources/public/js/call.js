@@ -394,9 +394,9 @@ require([
           if (event.role === "moderator" && !isGuest) {
             saveRecordingOwner().catch(err => {
               const message = "Cannot save the recording owner of call: " + callId + " user: " + userinfo.id;
-              // The platform refuses a user the invitation added, who records no call
+              // The platform keeps no owner for this user: a recording started by them may not be saved
               if (err && err.status === 403) {
-                log.debug(message, err);
+                log.warn(message, err);
               } else {
                 log.error(message, err);
               }

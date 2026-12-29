@@ -120,7 +120,7 @@ class APIControllerTest {
     assertEquals("recording_upload", claims.get("action"));
     assertEquals("p_john-Mary", claims.get("callId"));
     long lifetime = claims.getExpiration().getTime() - System.currentTimeMillis();
-    assertTrue(lifetime > 0 && lifetime <= TimeUnit.MINUTES.toMillis(10));
+    assertTrue(lifetime > TimeUnit.MINUTES.toMillis(9) && lifetime <= TimeUnit.MINUTES.toMillis(10));
   }
 
   /**
