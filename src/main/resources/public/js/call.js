@@ -99,7 +99,10 @@ require([
     var beforeunloadListener = function() {
       if (callId && !isStopped) {
         isStopping = true;
-        if (!callSubscription) {
+        if (callSubscription) {
+          // The server leaves the call from this window after the leave grace time: reloaded, it joins again meanwhile
+          callSubscription.off();
+        } else {
           webConferencing.updateCall(callId, "leaved");
         }
       }
@@ -262,8 +265,9 @@ require([
     };
 
     var subscribeCall = function() {
-      // Subscribed to its call, this window unloaded, reloaded or disconnected leaves it from the server once the
-      // leave grace time passed, the hang up leaving it at once
+      // Subscribed to its call, this window leaves it from the server once the leave grace time passed since its
+      // subscription ended (it unsubscribes when closed or reloaded, its session expires when it crashes or loses
+      // its network), the hang up leaving it at once
       var subscription = webConferencing.onCallUpdate(callId, () => {}, err => {
         log.error("Failed to listen on call updates", err);
       }, () => {
