@@ -20,7 +20,7 @@ package org.exoplatform.jitsi.controller;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -29,20 +29,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Base64;
 import java.util.Date;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import org.exoplatform.jitsi.CallInfo;
 import org.exoplatform.jitsi.CallService;
 import org.exoplatform.jitsi.TokenAuthenticationFilter;
 import org.exoplatform.jitsi.TokenService;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import io.jsonwebtoken.Claims;
@@ -61,30 +60,16 @@ class APIControllerTest {
 
   private static final String CALL   = "/api/v1/calls/p_john-Mary";
 
-  private CallService         callService;
-
   private MockMvc             mvc;
 
   @BeforeEach
-  void setUp() throws Exception {
-    callService = new CallService();
-    ReflectionTestUtils.setField(callService, "recordingsUrl", "https://platform/upload");
-    ReflectionTestUtils.setField(callService, "exoSecret", SECRET);
-    ReflectionTestUtils.setField(callService, "expires", 12);
-    callService.init();
-    TokenService tokenService = new TokenService();
-    ReflectionTestUtils.setField(tokenService, "secret", SECRET);
-    ReflectionTestUtils.setField(tokenService, "appId", "exo-jitsi");
-    ReflectionTestUtils.setField(tokenService, "algorithm", "HS256");
-    mvc = MockMvcBuilders.standaloneSetup(new APIController(tokenService, callService))
-                         .addFilters(new TokenAuthenticationFilter(SECRET))
-                         .build();
+  void setUp() {
+    mvc = callApp();
   }
 
   @Test
   void aCallerWithoutAValidTokenReachesNoEndpoint() throws Exception {
     mvc.perform(get(CALL + "/token")).andExpect(status().isUnauthorized());
-    mvc.perform(post(CALL)).andExpect(status().isUnauthorized());
     mvc.perform(get(CALL + "/uploadLink")).andExpect(status().isUnauthorized());
     String expired = callToken("p_john-Mary", -1, SECRET);
     mvc.perform(get(CALL + "/token").header(HEADER, expired)).andExpect(status().isUnauthorized());
@@ -110,36 +95,17 @@ class APIControllerTest {
   void theTokenOfACallOpensNoOtherCall() throws Exception {
     String token = callToken("p_bob-kim", 10, SECRET);
     mvc.perform(get(CALL + "/token").header(HEADER, token)).andExpect(status().isForbidden());
-    mvc.perform(post(CALL).header(HEADER, token).content(recordingToken("call_recording", "p_john-Mary", 10, SECRET)))
-       .andExpect(status().isForbidden());
-    assertNull(callService.getCallInfo("p_john-Mary"));
   }
 
+  /**
+   * The link of a recording holds the call id only, in a token of its own
+   * action, valid 10 minutes: the platform reads who the recording belongs to.
+   * Mutants: a claim of the call's data in the token; the action left out.
+   *
+   * @throws Exception never
+   */
   @Test
-  void theRecordingOwnerIsReadFromTheRecordingTokenOfTheCall() throws Exception {
-    save(recordingToken("call_recording", "p_john-Mary", 10, SECRET)).andExpect(status().isOk());
-    CallInfo saved = callService.getCallInfo("p_john-Mary");
-    assertEquals("john", saved.getOwner());
-    assertEquals("user", saved.getType());
-    assertEquals("mary", saved.getModerator());
-    assertEquals(List.of("john", "mary"), saved.getParticipants());
-  }
-
-  @Test
-  void aRecordingOwnerNoRecordingTokenOfTheCallTellsIsRefused() throws Exception {
-    save("{\"owner\":\"eve\",\"type\":\"user\",\"moderator\":\"eve\",\"participants\":[\"eve\"]}").andExpect(status().isForbidden());
-    save("").andExpect(status().isForbidden());
-    save(callToken("p_john-Mary", 10, SECRET)).andExpect(status().isForbidden());
-    save(recordingToken("call_access", "p_john-Mary", 10, SECRET)).andExpect(status().isForbidden());
-    save(recordingToken("call_recording", "p_bob-kim", 10, SECRET)).andExpect(status().isForbidden());
-    save(recordingToken("call_recording", "p_john-Mary", -1, SECRET)).andExpect(status().isForbidden());
-    save(recordingToken("call_recording", "p_john-Mary", 10, "another-secret-another-secret-another-se")).andExpect(status().isForbidden());
-    assertNull(callService.getCallInfo("p_john-Mary"));
-  }
-
-  @Test
-  void onlyTheJitsiServerGetsTheUploadLink() throws Exception {
-    callService.saveCallInfo("p_john-Mary", new CallInfo("john", "user", "mary", List.of("john", "mary")));
+  void onlyTheJitsiServerGetsTheUploadLinkWhoseTokenNamesTheCallOnly() throws Exception {
     mvc.perform(get(CALL + "/uploadLink").header(HEADER, callToken("p_john-Mary", 10, SECRET)))
        .andExpect(status().isForbidden());
     String link = mvc.perform(get(CALL + "/uploadLink").header(HEADER, tokenOfAction("external_auth")))
@@ -148,22 +114,40 @@ class APIControllerTest {
                      .andReturn()
                      .getResponse()
                      .getContentAsString();
-    Claims claims = Jwts.parser()
-                        .setSigningKey(Keys.hmacShaKeyFor(SECRET.getBytes()))
-                        .build()
-                        .parseClaimsJws(link.substring(link.indexOf("?token=") + 7))
-                        .getBody();
-    assertEquals("mary", claims.get("moderator"));
-    // The platform refuses an upload with a token issued for an action
-    assertNull(claims.get("action"));
+    assertTrue(link.startsWith("https://platform/upload?token="), link);
+    Claims claims = linkClaims(link);
+    assertEquals(Set.of("sub", "exp", "action", "callId"), claims.keySet());
+    assertEquals("recording_upload", claims.get("action"));
+    assertEquals("p_john-Mary", claims.get("callId"));
+    long lifetime = claims.getExpiration().getTime() - System.currentTimeMillis();
+    assertTrue(lifetime > TimeUnit.MINUTES.toMillis(9) && lifetime <= TimeUnit.MINUTES.toMillis(10));
+  }
+
+  /**
+   * The call app keeps nothing of the calls, so an instance that never saw a
+   * call, or one that restarted, gives the same link as any other. Mutant: a
+   * link for a call the instance saw only.
+   *
+   * @throws Exception never
+   */
+  @Test
+  void anInstanceThatNeverSawTheCallGivesTheSameLink() throws Exception {
+    Map<String, Object> first = new HashMap<>(linkClaims(uploadLink(mvc)));
+    Map<String, Object> other = new HashMap<>(linkClaims(uploadLink(callApp())));
+    first.remove("exp");
+    other.remove("exp");
+    assertEquals(first, other);
+  }
+
+  @Test
+  void theCallAppTakesNothingOfWhoARecordingBelongsTo() throws Exception {
+    mvc.perform(post("/api/v1/calls/p_john-Mary").header(HEADER, callToken("p_john-Mary", 10, SECRET)).content("anything"))
+       .andExpect(status().isNotFound());
   }
 
   @Test
   void theTokenOfTheJitsiServerOpensNoCall() throws Exception {
     mvc.perform(get(CALL + "/token").header(HEADER, tokenOfAction("external_auth"))).andExpect(status().isForbidden());
-    mvc.perform(post(CALL).header(HEADER, tokenOfAction("external_auth"))
-                          .content(recordingToken("call_recording", "p_john-Mary", 10, SECRET)))
-       .andExpect(status().isForbidden());
   }
 
   @Test
@@ -173,25 +157,40 @@ class APIControllerTest {
        .andExpect(content().string(""));
   }
 
-  private ResultActions save(String body) throws Exception {
-    return mvc.perform(post(CALL).header(HEADER, callToken("p_john-Mary", 10, SECRET))
-                                 .contentType(MediaType.TEXT_PLAIN)
-                                 .content(body));
+  /** A call app that has just started. */
+  private MockMvc callApp() {
+    CallService callService = new CallService();
+    ReflectionTestUtils.setField(callService, "recordingsUrl", "https://platform/upload");
+    ReflectionTestUtils.setField(callService, "exoSecret", SECRET);
+    TokenService tokenService = new TokenService();
+    ReflectionTestUtils.setField(tokenService, "secret", SECRET);
+    ReflectionTestUtils.setField(tokenService, "appId", "exo-jitsi");
+    ReflectionTestUtils.setField(tokenService, "algorithm", "HS256");
+    return MockMvcBuilders.standaloneSetup(new APIController(tokenService, callService))
+                          .addFilters(new TokenAuthenticationFilter(SECRET))
+                          .build();
+  }
+
+  private String uploadLink(MockMvc app) throws Exception {
+    return app.perform(get(CALL + "/uploadLink").header(HEADER, tokenOfAction("external_auth")))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+  }
+
+  private Claims linkClaims(String link) {
+    return Jwts.parser()
+               .setSigningKey(Keys.hmacShaKeyFor(SECRET.getBytes()))
+               .build()
+               .parseClaimsJws(link.substring(link.indexOf("?token=") + 7))
+               .getBody();
   }
 
   private String callToken(String callId, int minutesToLive, String secret) {
     return token("call_access", callId, minutesToLive).claim("name", "Mary Smith")
                                                       .signWith(Keys.hmacShaKeyFor(secret.getBytes()))
                                                       .compact();
-  }
-
-  private String recordingToken(String action, String callId, int minutesToLive, String secret) {
-    return token(action, callId, minutesToLive).claim("owner", "john")
-                                               .claim("type", "user")
-                                               .claim("moderator", "mary")
-                                               .claim("participants", List.of("john", "mary"))
-                                               .signWith(Keys.hmacShaKeyFor(secret.getBytes()))
-                                               .compact();
   }
 
   private JwtBuilder token(String action, String callId, int minutesToLive) {

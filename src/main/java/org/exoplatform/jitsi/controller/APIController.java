@@ -11,14 +11,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import org.exoplatform.jitsi.CallAccess;
-import org.exoplatform.jitsi.CallInfo;
 import org.exoplatform.jitsi.CallService;
 import org.exoplatform.jitsi.TokenAuthenticationFilter;
 import org.exoplatform.jitsi.TokenService;
@@ -78,34 +75,6 @@ public class APIController {
   }
 
   /**
-   * Save call info. Used to store who a recording of the call belongs to. It is
-   * read from the recording token the platform signed for that call, which the
-   * request body holds as is: a guest has none.
-   *
-   * @param callAccess the call the request is made for, or null
-   * @param callId the call id
-   * @param recordingToken the recording token, or null
-   * @return the response entity
-   */
-  @PostMapping("/calls/{callId}")
-  public ResponseEntity<String> saveCallInfo(@RequestAttribute(name = TokenAuthenticationFilter.CALL_ACCESS_ATTRIBUTE, required = false) CallAccess callAccess,
-                                             @PathVariable("callId") String callId,
-                                             @RequestBody(required = false) String recordingToken) {
-    if (log.isDebugEnabled()) {
-      log.debug("Handled saveCallInfo request with callId {}", callId);
-    }
-    if (callAccess == null || !callId.equals(callAccess.callId())) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-    }
-    CallInfo callInfo = callService.readCallInfo(callId, recordingToken);
-    if (callInfo == null) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-    }
-    callService.saveCallInfo(callId, callInfo);
-    return ResponseEntity.ok().build();
-  }
-
-  /**
    * Get upload link. 
    * Returns link that will be used by Jibri ( finalize.sh ) to upload recording to eXo side.
    * Only the Jitsi server gets it.
@@ -123,12 +92,7 @@ public class APIController {
     if (!Boolean.TRUE.equals(server)) {
       return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
-    String uploadLink = callService.getUploadLink(callId);
-    // TODO: use ControllerAdvice for Exception Handling
-    if (uploadLink != null) {
-      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(uploadLink);
-    }
-    return ResponseEntity.badRequest().build();
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(callService.getUploadLink(callId));
   }
 
   /**
