@@ -4,7 +4,7 @@ RECORDINGS_DIR=$1
 # Put this script to .jitsi-meet-cfg/jibri (config folder) as finalize.sh
 # Need to setup $CALL_APP_URL and $EXO_JWT_TOKEN as ENV variable before running
 echo "[debug] CALL APP URL: $CALL_APP_URL" >> /config/logs/finalize.log
-echo "[debug] EXO_JWT_TOKEN: $EXO_JWT_TOKEN" >> /config/logs/finalize.log
+echo "[debug] EXO_JWT_TOKEN set: $([ -n "$EXO_JWT_TOKEN" ] && echo yes || echo no)" >> /config/logs/finalize.log
 
 # Attempt to build JWT
 #currentTime=$(date +%s)
